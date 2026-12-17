@@ -490,9 +490,9 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let tt; function toast(t, ms = 3800) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), ms); }
 const setS = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 
-/* ---------- Gemini (Optimiert: Stabiles Modell + automatischer Fallback bei 503/429) ---------- */
-const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', 'gemini-2.5-flash'), think: false, ok: null, sent: 0, last: 0, lat: 0 };
-const FALL = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+/* ---------- Gemini (Optimiert: ohne gemini-1.5-flash, echter Fehlercode sichtbar) ---------- */
+const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', 'gemini-2.5-flash-lite'), think: false, ok: null, sent: 0, last: 0, lat: 0 };
+const FALL = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
 class GErr extends Error { constructor(kind, msg, status) { super(msg); this.kind = kind; this.status = status; } }
 async function gpost(model, body, stream_, signal) {
   let r;
@@ -537,7 +537,7 @@ async function gcall(body, { stream: st = false, signal, onText } = {}) {
     } catch (e) {
       lastErr = e;
       if (e.kind === 'think' && G.think) { G.think = false; continue; }
-      if (e.kind === 'model' || e.kind === 'busy' || e.kind === 'quota') break;
+      if (e.kind === 'model') break;
       if (e.kind === 'key') G.ok = false;
       throw e;
     }
@@ -936,7 +936,7 @@ function diag() {
 function openSettings() {
   sheet(`<div class="sh-h"><h2>Einstellungen</h2><button class="x" data-sa="close" aria-label="Schließen">✕</button></div>
   <label class="f">Gemini-Schlüssel <small>${G.key ? 'gespeichert (nur auf diesem Gerät)' : 'noch keiner hinterlegt'}</small><input id="f-key" class="secret" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${G.key ? '•••••••• (leer lassen = behalten)' : 'AIza… hier einfügen'}"></label>
-  <label class="f">Modell <small>Standard: gemini-2.5-flash</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}"></label>
+  <label class="f">Modell <small>Standard: gemini-2.5-flash-lite</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}"></label>
   <div class="r2"><button class="b pri" data-sa="savekey">Prüfen &amp; speichern</button>${G.key ? '<button class="b" data-sa="delkey">Schlüssel entfernen</button>' : ''}</div>
   <p class="fine" id="f-msg">Den kostenlosen Schlüssel bekommst du auf aistudio.google.com/apikey.</p>
   <label class="f">Antwortsprache<select id="f-reply">${opts(S.reply)}</select></label>
@@ -955,7 +955,7 @@ async function checkKey(k, model) {
   catch (e) { G.key = old.k; G.model = old.m; G.ok = old.k ? G.ok : null; throw e; }
 }
 async function saveKeyFlow() {
-  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim() || 'gemini-2.5-flash', msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
+  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim() || 'gemini-2.5-flash-lite', msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
   const use = key || G.key; if (!use) { msg.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
   btn.disabled = true; msg.textContent = 'Verbindung zu Gemini wird geprüft …';
   try { await checkKey(use, model); msg.textContent = `Verbunden ✓ (${G.model}).`; toast('Gemini verbunden ✓', 2500); $('#f-diag').textContent = diag(); setTimeout(() => { if (!started) return; closeSheet(); stat(); }, 900); }
