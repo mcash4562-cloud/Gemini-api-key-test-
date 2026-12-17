@@ -57,7 +57,6 @@ body.boot .lid{transition-duration:1.3s}body.shut .lid{transform:none;transition
 .bars u:nth-child(2){animation-delay:.15s}.bars u:nth-child(3){animation-delay:.3s}.bars u:nth-child(4){animation-delay:.45s}.bars u:nth-child(5){animation-delay:.6s}.bars u:nth-child(6){animation-delay:.2s}.bars u:nth-child(7){animation-delay:.5s}
 @keyframes bar{0%,100%{transform:scaleY(.2)}50%{transform:scaleY(1)}}.bars.off{display:none}
 .chip{pointer-events:auto;margin-top:0;background:rgba(157,239,255,.14);border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-size:13px}
-
 .nt{display:flex;gap:10px;align-items:center;text-align:left;margin-top:8px}
 .nt .ph{width:44px;height:44px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,#1d3158,#6f93a8);flex:none}
 .nt span{flex:1;font-size:15px}.nt button{background:none;border:0;font-size:18px;opacity:.6;padding:6px 10px}
@@ -195,7 +194,6 @@ body[data-st="speak"] #ring{box-shadow:0 0 0 4px var(--ac),0 0 26px var(--ac)}
 </div>
 <script>
 /* ===== Module (util, audio, nav) ===== */
-// Kleine Helfer ohne Abhängigkeiten (Safari 14+)
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -214,7 +212,6 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (_) {} }
 };
 
-// Mini-Eventbus
 class Emitter {
   constructor() { this.h = {}; }
   on(e, f) { (this.h[e] = this.h[e] || []).push(f); return () => this.off(e, f); }
@@ -233,13 +230,11 @@ const LANGS = [
 ];
 const langByName = s => { const n = norm(s); return LANGS.find(l => norm(l.name) === n || l.code === n || norm(l.name).startsWith(n)) || null; };
 
-const WORKLET_SRC="// AudioWorklet: reicht die rohen Mikrofon-Samples an den Hauptthread weiter\nclass PcmCapture extends AudioWorkletProcessor {\n  process(inputs) { const c = inputs[0] && inputs[0][0]; if (c && c.length) this.port.postMessage(c.slice(0)); return true; }\n}\nregisterProcessor('pcm-capture', PcmCapture);\n";
+const WORKLET_SRC="class PcmCapture extends AudioWorkletProcessor {\n  process(inputs) { const c = inputs[0] && inputs[0][0]; if (c && c.length) this.port.postMessage(c.slice(0)); return true; }\n}\nregisterProcessor('pcm-capture', PcmCapture);\n";
 let _wu=null;const WORKLET_URL=()=>_wu||(_wu=URL.createObjectURL(new Blob([WORKLET_SRC],{type:'application/javascript'})));
-// Mikrofon (PCM-Capture + Sprach-Erkennung per Lautstärke) und Sprachausgabe (TTS)
 
 class Mic extends Emitter {
   constructor() { super(); this.ctx = null; this.stream = null; this.node = null; this.sr = 48000; this.level = 0; this.noise = 0.01; this.paused = false; this.caps = new Set(); this.mode = '–'; }
-  // MUSS synchron im Tippen-Handler aufgerufen werden (iOS: AudioContext nur nach Geste)
   prime() { try { const AC = window.AudioContext || window.webkitAudioContext; if (!this.ctx) this.ctx = new AC(); if (this.ctx.state === 'suspended') this.ctx.resume(); this.sr = this.ctx.sampleRate; } catch (_) {} }
   get active() { return !!(this.stream && this.stream.active); }
   async open() {
@@ -265,7 +260,6 @@ class Mic extends Emitter {
     if (rms < thr) this.noise = clamp(this.noise * .97 + rms * .03, .003, .05);
     this.emit('level', this.level); this.caps.forEach(c => c(f, rms, ms, thr));
   }
-  // Nimmt eine Äußerung auf. recordAll=true: ab sofort mitschneiden (Tippen-und-sprechen). Sonst erst ab erkannter Stimme (Dauergespräch).
   capture({ silenceMs = 1200, maxMs = 25000, noSpeechMs = 0, preMs = 450, minSpeechMs = 300, recordAll = false, onSpeech } = {}) {
     let resolve; const promise = new Promise(r => resolve = r);
     const chunks = []; let pre = [], preDur = 0, started = recordAll, voiced = 0, speechMs = 0, lastVoice = performance.now(), done = false; const t0 = performance.now();
@@ -291,7 +285,6 @@ class Mic extends Emitter {
   }
 }
 
-// PCM → 16-kHz-Mono-WAV (Base64). Läuft auf iPhone, ohne dass Safari Audio-Codecs dekodieren muss.
 function pcmToWavB64(pcm, sr) {
   const ratio = sr / 16000, n = Math.floor(pcm.length / ratio), out = new Int16Array(n); let pk = 0; const tmp = new Float32Array(n);
   for (let i = 0; i < n; i++) { const a = Math.floor(i * ratio), b = Math.min(pcm.length, Math.max(a + 1, Math.floor((i + 1) * ratio))); let s = 0; for (let j = a; j < b; j++) s += pcm[j]; s /= (b - a); tmp[i] = s; if (Math.abs(s) > pk) pk = Math.abs(s); }
@@ -303,7 +296,6 @@ function pcmToWavB64(pcm, sr) {
   return { mime: 'audio/wav', b64: btoa(bin), seconds: n / 16000 };
 }
 
-// Sprachausgabe: satzweise, damit IRIS schon spricht, während der Text noch ankommt
 class Speaker extends Emitter {
   constructor() { super(); this.enabled = true; this.lang = 'de-DE'; this.q = []; this.buf = ''; this.busy = false; this.voiceName = ''; this.gen = 0; }
   get supported() { return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; }
@@ -315,7 +307,6 @@ class Speaker extends Emitter {
     const rank = v => (/premium|enhanced|erweitert/i.test(v.name + v.voiceURI) ? 3 : 0) + (v.lang.toLowerCase() === lang.toLowerCase() ? 2 : 0) + (v.localService ? 1 : 0);
     return m.sort((a, b) => rank(b) - rank(a))[0] || null;
   }
-  // Text-Stream in Sätze zerlegen (Abkürzungen wie „z. B.“ werden nicht getrennt)
   feed(delta, lang) {
     if (!this.enabled || !this.supported) return; this.buf += delta;
     const re = /[.!?…]+["“”)]*\s/g; let m, last = 0;
@@ -331,16 +322,13 @@ class Speaker extends Emitter {
     const { t, lang } = this.q.shift(), u = new SpeechSynthesisUtterance(t), v = this.pick(lang), g = this.gen; u.lang = lang; if (v) u.voice = v; u.rate = 1.03; u.pitch = 1;
     this.busy = true; this.emit('start');
     let ended = false; const end = () => { if (ended || g !== this.gen) return; ended = true; clearTimeout(wd); this.busy = false; if (this.q.length) this._next(); else this.emit('idle'); };
-    u.onend = end; u.onerror = end; const wd = setTimeout(end, Math.max(4000, t.length * 120)); // Sicherheitsnetz (Safari verschluckt manchmal onend)
+    u.onend = end; u.onerror = end; const wd = setTimeout(end, Math.max(4000, t.length * 120));
     try { speechSynthesis.speak(u); } catch (_) { end(); }
   }
   get speaking() { return this.busy || this.q.length > 0; }
   stop() { this.gen++; this.q = []; this.buf = ''; this.busy = false; try { speechSynthesis.cancel(); } catch (_) {} }
   idle() { return new Promise(res => { if (!this.speaking && !this.buf) return res(); const f = () => { this.off('idle', f); res(); }; this.on('idle', f); }); }
 }
-
-// Navigation mit echten Daten: Standort (Geolocation), Ortssuche (Nominatim), Orte in der Nähe (Overpass),
-// Fußwege (OSRM-Fußgängerprofil von routing.openstreetmap.de), Abbiege-Ansagen, Neuberechnung, Kompass.
 
 const NOMI = 'https://nominatim.openstreetmap.org', OVER = 'https://overpass-api.de/api/interpreter', OSRM = 'https://routing.openstreetmap.de/routed-foot';
 const CATS = {
@@ -363,7 +351,6 @@ async function jget(url, opt = {}, ms = 15000) {
   finally { clearTimeout(t); }
 }
 
-// ---------- Standort ----------
 const Geo = Object.assign(new Emitter(), {
   last: null, watchId: null, heading: null, compassOn: false, compass: null,
   permissionMessage(e) { return e && e.code === 1 ? 'Standortzugriff verweigert. In Safari: „aA“ → Website-Einstellungen → Standort → Erlauben. Ohne Standort kann ich nicht navigieren.' : e && e.code === 3 ? 'Die Standortbestimmung hat zu lange gedauert. Geh kurz ins Freie und versuch es erneut.' : 'Dein Standort ist gerade nicht verfügbar.'; },
@@ -379,7 +366,6 @@ const Geo = Object.assign(new Emitter(), {
     this.watchId = navigator.geolocation.watchPosition(p => { this.last = this._p(p); if (p.coords.speed > .7 && p.coords.heading != null && !isNaN(p.coords.heading)) this.gpsHeading = p.coords.heading; this.emit('pos', this.last); }, e => this.emit('error', new NavError(e.code === 1 ? 'denied' : 'geo', this.permissionMessage(e))), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   },
   unwatch() { if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId); this.watchId = null; },
-  // Kompass (iOS verlangt eine Berührung für die Erlaubnis)
   async enableCompass() {
     if (this.compassOn) return true;
     try {
@@ -391,7 +377,6 @@ const Geo = Object.assign(new Emitter(), {
   currentHeading() { if (this.compass != null && Date.now() - (this.compassTs || 0) < 3000) return this.compass; return this.gpsHeading != null ? this.gpsHeading : null; }
 });
 
-// ---------- Suche ----------
 const viewbox = (p, d = .2) => `${p.lon - d},${p.lat + d},${p.lon + d},${p.lat - d}`;
 async function geocode(q, near) {
   const url = `${NOMI}/search?format=jsonv2&limit=5&addressdetails=1&accept-language=de&q=${encodeURIComponent(q)}${near ? `&viewbox=${viewbox(near)}` : ''}`;
@@ -408,11 +393,10 @@ async function nearby(cat, p, radius = 1500) {
     const res = (j.elements || []).map(e => { const lat = e.lat ?? (e.center && e.center.lat), lon = e.lon ?? (e.center && e.center.lon); if (lat == null) return null; const t = e.tags || {}; const addr = [t['addr:street'] && (t['addr:street'] + ' ' + (t['addr:housenumber'] || '')).trim(), t['addr:city']].filter(Boolean).join(', ');
       return { name: t.name || t.brand || c.label, address: addr || null, lat, lon, distance: dist(p, { lat, lon }), category: c.label }; }).filter(Boolean).sort((a, b) => a.distance - b.distance);
     if (res.length) return res.slice(0, 6);
-  } catch (_) { /* fällt unten auf Nominatim zurück */ }
+  } catch (_) {}
   const g = await geocode(c.label, p); return g.map(x => ({ ...x, category: c.label })).slice(0, 6);
 }
 
-// ---------- Route ----------
 const MOD = { left: ['links', -90], right: ['rechts', 90], 'slight left': ['leicht links', -45], 'slight right': ['leicht rechts', 45], 'sharp left': ['scharf links', -135], 'sharp right': ['scharf rechts', 135], straight: ['geradeaus', 0], uturn: ['zurück', 180] };
 function describe(step, isFirst) {
   const t = step.maneuver.type, m = step.maneuver.modifier, n = step.name ? ` auf ${step.name}` : '', mm = MOD[m] || ['geradeaus', 0];
@@ -435,7 +419,6 @@ async function route(from, to) {
   const steps = []; let acc = 0; r.legs.forEach(l => l.steps.forEach((s, i) => { acc += s.distance; steps.push({ ...describe(s, i === 0), dist: s.distance, end: acc, loc: { lon: s.maneuver.location[0], lat: s.maneuver.location[1] }, type: s.maneuver.type }); }));
   return { distance: r.distance, duration: r.duration, pts, cum, total: cum[cum.length - 1] || r.distance, steps };
 }
-// Punkt auf Linie projizieren: liefert zurückgelegte Strecke + Abstand zur Route
 function snap(rt, p) {
   const k = Math.cos(rad(p.lat)), X = q => (q.lon - p.lon) * 111320 * k, Y = q => (q.lat - p.lat) * 110540; let best = { d: 1e9, along: 0, i: 0 };
   for (let i = 0; i < rt.pts.length - 1; i++) {
@@ -463,16 +446,12 @@ class Navigator extends Emitter {
     if (!this.active) return; const rt = this.rt, s = snap(rt, p), remaining = Math.max(0, rt.total - s.along);
     let i = rt.steps.findIndex(st => s.along < st.end - 0.5); if (i < 0) i = rt.steps.length - 1;
     const cur = rt.steps[i], next = rt.steps[i + 1] || null, toMan = Math.max(0, cur.end - s.along);
-    // Ansagen (einmal pro Schritt und Schwelle)
     const say = (key, txt) => { if (!this.said[key]) { this.said[key] = 1; this.emit('say', txt); } };
     if (next) { if (toMan < 60) say('n' + i, `Gleich: ${next.text}`); else if (toMan < 200 && cur.dist > 260) say('f' + i, `In ${fmtDist(toMan)}: ${next.text}`); }
-    // Ziel
     const dd = dist(p, this.dest);
     if ((remaining < 18 || dd < 18) && !first) { this.stop(true); this.emit('arrive', this.dest); return; }
-    // Abseits der Route?
     if (s.d > Math.max(35, p.acc * 1.2) && !first) { this.off++; } else this.off = 0;
     if (this.off >= 2 && !this.rerouting && Date.now() - this.lastReroute > 10000) { this._reroute(p); }
-    // Pfeil: Richtung zum Punkt 25 m voraus relativ zur Blickrichtung
     const ahead = pointAt(rt, s.along + 25), tb = bearing(p, ahead), hd = Geo.currentHeading();
     const arrow = hd != null ? wrap180(tb - hd) : null;
     this.state = { dest: this.dest, remaining, eta: remaining / 1.3, step: next || cur, toManeuver: next ? toMan : remaining, street: (next || cur).street, icon: (next || cur).angle, arrow, offRoute: this.off >= 2, hasHeading: hd != null, pos: p };
@@ -484,7 +463,6 @@ class Navigator extends Emitter {
     catch (e) { this.emit('error', e); } finally { this.rerouting = false; }
   }
 }
-
 
 /* ===== IRIS: App ===== */
 'use strict';
@@ -512,9 +490,9 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let tt; function toast(t, ms = 3800) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), ms); }
 const setS = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 
-/* ---------- Gemini (direkt aus dem Browser; der Schlüssel liegt nur in diesem Gerät) ---------- */
-const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', 'gemini-3.6-flash'), think: true, ok: null, sent: 0, last: 0, lat: 0 };
-const FALL = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+/* ---------- Gemini (Optimiert: Stabiles Modell + automatischer Fallback bei 503/429) ---------- */
+const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', 'gemini-2.5-flash'), think: false, ok: null, sent: 0, last: 0, lat: 0 };
+const FALL = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 class GErr extends Error { constructor(kind, msg, status) { super(msg); this.kind = kind; this.status = status; } }
 async function gpost(model, body, stream_, signal) {
   let r;
@@ -523,7 +501,7 @@ async function gpost(model, body, stream_, signal) {
   if (!r.ok) {
     let msg = ''; try { msg = ((await r.json()).error || {}).message || ''; } catch (_) {}
     const s = r.status, kind = s === 400 && /api key|API_KEY/i.test(msg) ? 'key' : s === 400 && /think/i.test(msg) ? 'think' : (s === 401 || s === 403) ? 'key' : s === 404 ? 'model' : s === 429 ? 'quota' : s >= 500 ? 'busy' : 'bad';
-    const text = { key: 'Der Gemini-Schlüssel wird abgelehnt. Bitte in ⚙ Einstellungen prüfen.', quota: 'Das Gemini-Kontingent ist gerade aufgebraucht. Kurz warten und nochmal versuchen.', busy: 'Gemini ist gerade überlastet. Bitte nochmal versuchen.', model: `Das Modell „${model}“ wurde nicht gefunden.`, think: 'think', bad: 'Gemini lehnt die Anfrage ab: ' + msg.slice(0, 140) }[kind];
+    const text = { key: 'Der Gemini-Schlüssel wird abgelehnt. Bitte in ⚙ Einstellungen prüfen.', quota: `Das Gemini-Kontingent ist aufgebraucht (Fehler ${s} bei ${model}).`, busy: `Gemini ist gerade überlastet (Fehler ${s} bei ${model}).`, model: `Das Modell „${model}“ wurde nicht gefunden.`, think: 'think', bad: 'Gemini lehnt die Anfrage ab: ' + msg.slice(0, 140) }[kind];
     throw new GErr(kind, text, s);
   }
   return r;
@@ -546,15 +524,25 @@ async function readStream(r, onText) {
 async function gcall(body, { stream: st = false, signal, onText } = {}) {
   if (!G.key) throw new GErr('nokey', 'Es ist noch kein Gemini-Schlüssel hinterlegt.');
   const models = [G.model, ...FALL.filter(x => x !== G.model)];
+  let lastErr = null;
   for (const mo of models) for (let pass = 0; pass < 2; pass++) {
-    body.generationConfig = Object.assign({}, body.generationConfig); if (G.think) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' }; else delete body.generationConfig.thinkingConfig;
+    body.generationConfig = Object.assign({}, body.generationConfig);
+    if (G.think) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' }; else delete body.generationConfig.thinkingConfig;
     try {
-      const r = await gpost(mo, body, st, signal); G.ok = true; if (mo !== G.model) { G.model = mo; store.set('iris2.model', mo); }
+      const r = await gpost(mo, body, st, signal); G.ok = true;
+      if (mo !== G.model) { G.model = mo; store.set('iris2.model', mo); }
       if (st) return await readStream(r, onText);
-      const j = await r.json(), c = j.candidates && j.candidates[0]; return ((c && c.content && c.content.parts) || []).filter(p => typeof p.text === 'string' && !p.thought).map(p => p.text).join('');
-    } catch (e) { if (e.kind === 'think' && G.think) { G.think = false; continue; } if (e.kind === 'model') break; if (e.kind === 'key') G.ok = false; throw e; }
+      const j = await r.json(), c = j.candidates && j.candidates[0];
+      return ((c && c.content && c.content.parts) || []).filter(p => typeof p.text === 'string' && !p.thought).map(p => p.text).join('');
+    } catch (e) {
+      lastErr = e;
+      if (e.kind === 'think' && G.think) { G.think = false; continue; }
+      if (e.kind === 'model' || e.kind === 'busy' || e.kind === 'quota') break;
+      if (e.kind === 'key') G.ok = false;
+      throw e;
+    }
   }
-  throw new GErr('model', 'Kein passendes Gemini-Modell gefunden. Trage in ⚙ ein aktuelles Modell ein.');
+  throw lastErr || new GErr('model', 'Kein passendes Gemini-Modell gefunden. Trage in ⚙ ein aktuelles Modell ein.');
 }
 const jparse = t => { try { const j = JSON.parse(String(t).replace(/^\s*```(?:json)?|```\s*$/g, '').trim()); return j && typeof j === 'object' ? j : null; } catch (_) { return null; } };
 const needKey = () => { toast('Gemini-Schlüssel fehlt. Trage ihn unter ⚙ ein.', 5000); openSettings(); };
@@ -585,7 +573,7 @@ const stopSpeech = () => { Spk.stop(); mic.paused = false; settle(); };
 const say = (t, code) => { if (S.voice && t) { Spk.feed(String(t) + ' ', code || lang(S.reply).tts); Spk.flush(code || lang(S.reply).tts); } };
 function interrupt() { if (tctl) tctl.abort(); stopSpeech(); if (capCur && capCur.ptt) capCur.cancel(); }
 
-/* ---------- Antwort-Karte (überall dieselbe) ---------- */
+/* ---------- Antwort-Karte ---------- */
 let ansT = null;
 function showAns(q) { clearTimeout(ansT); $('#ans-q').textContent = q || ''; $('#ans-a').textContent = ''; $('#ans-act').innerHTML = ''; $('#ans').hidden = false; document.body.classList.add('ans'); }
 function addAns(d) { const s = document.createElement('span'); s.className = 'fi'; s.textContent = d; $('#ans-a').append(s); $('#ans').scrollTop = 1e5; }
@@ -619,7 +607,7 @@ let sigC = null; function sig() { const v = $('#cam'); if (!camOn || !v.videoWid
 const sigDiff = (a, b) => { if (!a || !b) return 1; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return clamp(s / a.length * 4, 0, 1); };
 function cropSign() { const v = $('#cam'); if (!camOn || !v.videoWidth) return null; const r = $('#sf').getBoundingClientRect(), W = innerWidth, H = innerHeight, vw = v.videoWidth, vh = v.videoHeight, sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2; let sx = (r.left - ox) / sc, sy = (r.top - oy) / sc, sw = r.width / sc, sh = r.height / sc; if (!(sw > 8 && sh > 8)) return frameJpeg(900, .75); sx = clamp(sx, 0, vw - 8); sy = clamp(sy, 0, vh - 8); sw = Math.min(sw, vw - sx); sh = Math.min(sh, vh - sy); const cw = Math.min(900, Math.round(sw)), ch = Math.max(8, Math.round(sh * cw / sw)), c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch); return c.toDataURL('image/jpeg', .78).split(',')[1]; }
 
-/* ---------- KI-Runde (Sprache/Text + Kamerabild → gestreamte Antwort + Aktionen) ---------- */
+/* ---------- KI-Runde ---------- */
 let HIST = store.get('iris2.h', []); if (!Array.isArray(HIST)) HIST = [];
 const pushHist = (r, t) => { HIST.push({ r, t: String(t).slice(0, 1500) }); HIST = HIST.slice(-60); store.set('iris2.h', HIST); };
 function sysPrompt(hint) {
@@ -647,7 +635,6 @@ ${hint ? 'MODUS: ' + hint + '\n' : ''}
 GESPEICHERTE NOTIZEN DES NUTZERS (für Fragen wie „Was habe ich dir gesagt?“):
 ${ns}`;
 }
-// Trennt „HÖRE:“-Zeile und §-Aktionszeilen vom gesprochenen Text, auch beim Streamen
 function parser(audio, cb) {
   let st = audio ? 0 : 2, pre = '', heard = '', body = '', emitted = 0; const MARK = 'HÖRE:';
   const flush = () => { const i = body.indexOf('§'), vis = i < 0 ? body : body.slice(0, i); if (vis.length > emitted) { cb.say(vis.slice(emitted)); emitted = vis.length; } };
@@ -684,14 +671,12 @@ async function ask(o) {
     if (o.audio && !f.heard && !f.say && !f.actions.length) { hideAns(); toast('Das habe ich nicht verstanden. Versuch es nochmal.', 3000); }
     else {
       const said = f.heard || o.text || '(Sprache)'; pushHist('user', said); if (f.say) pushHist('model', f.say);
-      if (!f.say && f.actions.length) { /* nur Aktion: Ergebnis meldet die App */ }
       for (const a of f.actions) { try { await doAction(a, { photo }); } catch (e) { chip(e.message || 'Aktion fehlgeschlagen', true); if (S.voice) say(e.message); } }
     }
-  } catch (e) { if (e && e.name === 'AbortError') { /* unterbrochen */ } else { hideAns(); fail(e); } }
+  } catch (e) { if (e && e.name === 'AbortError') {} else { hideAns(); fail(e); } }
   finally { if (tctl === ctl) { turnBusy = false; tctl = null; } settle(); await Spk.idle(); settle(); if (!$('#ans').hidden) ansLater(m === 6 ? 20000 : 11000); micIdle(); }
 }
 
-/* ---------- Aktionen der KI (validiert; es wird nie Code ausgeführt) ---------- */
 const clean = (s, n = 300) => typeof s === 'string' ? s.trim().slice(0, n) : '';
 async function doAction(a, ctx) {
   switch (a.a) {
@@ -745,7 +730,7 @@ function paintNav(st) {
 }
 const wrap180b = a => ((a % 360) + 540) % 360 - 180;
 
-/* ---------- Live-Übersetzung (Sprache → Gemini → Untertitel) ---------- */
+/* ---------- Live-Übersetzung ---------- */
 let liveLines = [], liveSeq = 0;
 async function liveLoop() {
   if (liveRun) return; liveRun = true;
@@ -773,7 +758,7 @@ function paintLive() {
   const prev = liveLines.slice(0, -1).map(x => x.t).join(' · '); o.textContent = (l.l ? l.l + ': ' : '') + l.o; t.textContent = l.t; setS('#lp', prev);
 }
 
-/* ---------- Schild lesen (Kamerabild → Gemini) ---------- */
+/* ---------- Schild lesen ---------- */
 let scanBusy = false, prevSig = null, lastScan = 0, forceScan = false, scanBlock = 0, signMiss = 0, signData = null;
 const SIGN_SCHEMA = { type: 'OBJECT', properties: { found: { type: 'BOOLEAN' }, source_language: { type: 'STRING' }, same_language: { type: 'BOOLEAN' }, original: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['found'] };
 async function scan() {
@@ -799,7 +784,7 @@ function clearSign() { signData = null; $('#sf').classList.remove('hit'); setS('
 setInterval(scan, 900);
 const reveal = (s, step, t0) => $$(s).forEach((e, k) => later(() => e.classList.add('v'), t0 + k * step));
 
-/* ---------- Umgebung: Gesichter markieren (lokal, nichts wird hochgeladen) ---------- */
+/* ---------- Umgebung ---------- */
 let fdet = null, fst = 0, fmk = [], lastV = -1, lastF = 0, faceBad = 0;
 async function faceInit() {
   if (fdet || fst) return; fst = 1;
@@ -870,7 +855,7 @@ function render() {
   if (m === 0 && nav.active && nav.state) paintNav(nav.state);
 }
 
-/* ---------- Karten verschieben/vergrößern (wie in deinem Entwurf) ---------- */
+/* ---------- Karten verschieben/vergrößern ---------- */
 let LAY = {}; try { LAY = JSON.parse(localStorage.iris_lay || '{}'); } catch (_) {}
 const saveLay = () => { try { localStorage.iris_lay = JSON.stringify(LAY); } catch (_) {} };
 const lay = el => LAY[m + ':' + el.dataset.k] || (LAY[m + ':' + el.dataset.k] = { x: 0, y: 0, s: 1, z: 0 });
@@ -923,7 +908,6 @@ $('#cards').addEventListener('click', async e => {
 });
 async function navSearch(q) { try { const pos = await Geo.get().catch(() => null); const r = await geocode(q, pos); places = r.slice(0, 3); placeMsg = places.length ? '' : 'Nichts gefunden.'; if (m !== 0) go(0); else render(); if (!pos) toast('Ohne Standort kann ich nur suchen, nicht navigieren.', 4000); } catch (e) { fail(e); } }
 
-/* Smart Ring: tippen = Hauptaktion, halten = Menü */
 const MENU = $('#menu'), ring = $('#ring'); let held = false, tm;
 MODES.forEach((t, k) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => go(k); MENU.append(b); });
 function openMenu() { menuOpen = true; MENU.classList.add('on'); ring.classList.add('open'); [...MENU.children].forEach((b, k) => b.classList.toggle('sel', k == m)); }
@@ -934,7 +918,6 @@ ring.addEventListener('pointerup', () => { clearTimeout(tm); ring.classList.remo
 ring.oncontextmenu = e => e.preventDefault();
 $('#flip').onclick = async () => { const ok = await startCam(camOn ? (face === 'environment' ? 'user' : 'environment') : face); if (!ok) toast(camErrText(camErr_), 5000); };
 
-/* Tippen statt sprechen */
 let typeCb = null;
 function openType(ph, cb) { typeCb = cb || null; const i = $('#typein'); i.placeholder = ph || 'Frag IRIS …'; $('#typebar').classList.add('on'); i.focus(); }
 function closeType() { $('#typebar').classList.remove('on'); $('#typein').blur(); typeCb = null; }
@@ -953,7 +936,7 @@ function diag() {
 function openSettings() {
   sheet(`<div class="sh-h"><h2>Einstellungen</h2><button class="x" data-sa="close" aria-label="Schließen">✕</button></div>
   <label class="f">Gemini-Schlüssel <small>${G.key ? 'gespeichert (nur auf diesem Gerät)' : 'noch keiner hinterlegt'}</small><input id="f-key" class="secret" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${G.key ? '•••••••• (leer lassen = behalten)' : 'AIza… hier einfügen'}"></label>
-  <label class="f">Modell <small>Standard: gemini-3.6-flash</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}"></label>
+  <label class="f">Modell <small>Standard: gemini-2.5-flash</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}"></label>
   <div class="r2"><button class="b pri" data-sa="savekey">Prüfen &amp; speichern</button>${G.key ? '<button class="b" data-sa="delkey">Schlüssel entfernen</button>' : ''}</div>
   <p class="fine" id="f-msg">Den kostenlosen Schlüssel bekommst du auf aistudio.google.com/apikey.</p>
   <label class="f">Antwortsprache<select id="f-reply">${opts(S.reply)}</select></label>
@@ -967,12 +950,12 @@ function openSettings() {
   <h3>Daten</h3><div class="r2"><button class="b" data-sa="export">Exportieren</button><button class="b" data-sa="clearhist">Verlauf löschen</button><button class="b dn" data-sa="clearall">Alles löschen</button></div>`);
 }
 async function checkKey(k, model) {
-  const old = { k: G.key, m: G.model }; G.key = k; if (model) G.model = model; G.ok = null; G.think = true;
+  const old = { k: G.key, m: G.model }; G.key = k; if (model) G.model = model; G.ok = null; G.think = false;
   try { await gcall({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort OK.' }] }], generationConfig: { maxOutputTokens: 200 } }); store.set('iris2.key', G.key); store.set('iris2.model', G.model); return true; }
   catch (e) { G.key = old.k; G.model = old.m; G.ok = old.k ? G.ok : null; throw e; }
 }
 async function saveKeyFlow() {
-  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim() || 'gemini-3.6-flash', msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
+  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim() || 'gemini-2.5-flash', msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
   const use = key || G.key; if (!use) { msg.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
   btn.disabled = true; msg.textContent = 'Verbindung zu Gemini wird geprüft …';
   try { await checkKey(use, model); msg.textContent = `Verbunden ✓ (${G.model}).`; toast('Gemini verbunden ✓', 2500); $('#f-diag').textContent = diag(); setTimeout(() => { if (!started) return; closeSheet(); stat(); }, 900); }
@@ -1000,7 +983,7 @@ $('#sheet').addEventListener('change', e => {
   const id = e.target.id; if (id === 'f-reply') { S.reply = e.target.value; Spk.lang = lang(S.reply).tts; HIST = []; } else if (id === 'f-target') { S.target = e.target.value; signData = null; } else if (id === 'f-voice') { S.voice = e.target.checked; Spk.enabled = S.voice; if (!S.voice) stopSpeech(); } else if (id === 'f-trspeak') S.trSpeak = e.target.checked;
   else if (id === 'f-home') S.home = e.target.value.trim().slice(0, 200); else if (id === 'f-mins') S.mins = clamp(parseInt(e.target.value, 10) || 10, 1, 180); else return; saveS(); if (started) render();
 });
-$('#sheet').addEventListener('input', e => { if (e.target.id === 'n-q') { nQ = e.target.value; const keep = e.target.selectionStart; openNotes(nTab, nQ, true); } });
+$('#sheet').addEventListener('input', e => { if (e.target.id === 'n-q') { nQ = e.target.value; openNotes(nTab, nQ, true); } });
 let nTab = 'all', nQ = '';
 function openNotes(tab, q, keepFocus) {
   nTab = tab || nTab; if (q !== undefined) nQ = q; const qq = norm(nQ);
@@ -1038,14 +1021,12 @@ addEventListener('online', () => { stat(); toast('Wieder online.', 1800); }); ad
   if (G.key) { $('#keybox').hidden = true; $('#keyok').hidden = false; $('#keyok b').textContent = G.model; }
   $('#rekey').onclick = () => { $('#keybox').hidden = false; $('#keyok').hidden = true; $('#key').focus(); };
   if (!window.isSecureContext && location.hostname !== 'localhost') startErr('Diese Seite läuft ohne https. Kamera und Mikrofon funktionieren so nicht.');
-  // Alte Service Worker/Caches aus früheren Versionen entfernen, damit nie Altes angezeigt wird
   try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch (_) {}
   try { const c = document.createElement('canvas'); c.width = c.height = 180; const x = c.getContext('2d'); x.fillStyle = '#05080d'; x.fillRect(0, 0, 180, 180); const g = x.createConicGradient ? x.createConicGradient(0, 90, 90) : null; x.beginPath(); x.arc(90, 90, 62, 0, 7); if (g) { g.addColorStop(0, '#2b7fd4'); g.addColorStop(.5, '#c9861d'); g.addColorStop(1, '#2b7fd4'); x.fillStyle = g; } else x.fillStyle = '#4a90c8'; x.fill(); x.beginPath(); x.arc(90, 90, 26, 0, 7); x.fillStyle = '#05080d'; x.fill(); const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = c.toDataURL('image/png'); document.head.append(l); } catch (_) {}
   stat(); setState('idle');
 })();
 
 $('#set').onclick=openSettings;
-
 </script>
 </body>
 </html>
