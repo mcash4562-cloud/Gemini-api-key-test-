@@ -490,9 +490,9 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let tt; function toast(t, ms = 3800) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), ms); }
 const setS = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 
-/* ---------- Gemini (Optimiert: ohne gemini-1.5-flash, echter Fehlercode sichtbar) ---------- */
-const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', 'gemini-2.5-flash-lite'), think: false, ok: null, sent: 0, last: 0, lat: 0 };
-const FALL = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+/* ---------- Gemini (mit automatischer Modell-Erkennung) ---------- */
+const G = { key: store.get('iris2.key', ''), model: store.get('iris2.model', ''), think: false, ok: null, sent: 0, last: 0, lat: 0 };
+const FALL = [];
 class GErr extends Error { constructor(kind, msg, status) { super(msg); this.kind = kind; this.status = status; } }
 async function gpost(model, body, stream_, signal) {
   let r;
@@ -523,7 +523,7 @@ async function readStream(r, onText) {
 }
 async function gcall(body, { stream: st = false, signal, onText } = {}) {
   if (!G.key) throw new GErr('nokey', 'Es ist noch kein Gemini-Schlüssel hinterlegt.');
-  const models = [G.model, ...FALL.filter(x => x !== G.model)];
+  const models = [G.model, ...FALL.filter(x => x !== G.model)].filter(Boolean);
   let lastErr = null;
   for (const mo of models) for (let pass = 0; pass < 2; pass++) {
     body.generationConfig = Object.assign({}, body.generationConfig);
@@ -542,7 +542,7 @@ async function gcall(body, { stream: st = false, signal, onText } = {}) {
       throw e;
     }
   }
-  throw lastErr || new GErr('model', 'Kein passendes Gemini-Modell gefunden. Trage in ⚙ ein aktuelles Modell ein.');
+  throw lastErr || new GErr('model', 'Kein passendes Gemini-Modell gefunden.');
 }
 const jparse = t => { try { const j = JSON.parse(String(t).replace(/^\s*```(?:json)?|```\s*$/g, '').trim()); return j && typeof j === 'object' ? j : null; } catch (_) { return null; } };
 const needKey = () => { toast('Gemini-Schlüssel fehlt. Trage ihn unter ⚙ ein.', 5000); openSettings(); };
@@ -931,12 +931,12 @@ function closeSheet() { $('#sheet').classList.remove('on'); $('#backdrop').class
 $('#backdrop').onclick = closeSheet;
 const opts = sel => LANGS.map(l => `<option value="${l.code}"${l.code === sel ? ' selected' : ''}>${l.name}</option>`).join('');
 function diag() {
-  return [`KI: ${G.key ? (G.ok === false ? 'Schlüssel abgelehnt' : G.ok ? 'verbunden ✓' : 'Schlüssel hinterlegt, noch ungeprüft') : 'KEIN SCHLÜSSEL'} · Modell ${G.model}`, `Kamera: ${camOn ? ($('#cam').videoWidth + '×' + $('#cam').videoHeight + ' · ' + (face === 'user' ? 'vorne' : 'hinten')) : 'aus'} · Bilder an KI: ${G.sent}`, `Mikrofon: ${mic.active ? mic.mode : 'zu'} · Sprachausgabe: ${Spk.supported ? 'ja' : 'NEIN'}`, `Standort: ${Geo.last ? '±' + Math.round(Geo.last.acc) + ' m' : 'noch nicht abgefragt'} · Kompass: ${Geo.compassOn ? 'an' : 'aus'}`, `Erste Antwort nach: ${G.lat ? (G.lat / 1000).toFixed(1) + ' s' : '–'} · Online: ${navigator.onLine ? 'ja' : 'nein'}`].join('\n');
+  return [`KI: ${G.key ? (G.ok === false ? 'Schlüssel abgelehnt' : G.ok ? 'verbunden ✓' : 'Schlüssel hinterlegt, noch ungeprüft') : 'KEIN SCHLÜSSEL'} · Modell ${G.model || 'auto'}`, `Kamera: ${camOn ? ($('#cam').videoWidth + '×' + $('#cam').videoHeight + ' · ' + (face === 'user' ? 'vorne' : 'hinten')) : 'aus'} · Bilder an KI: ${G.sent}`, `Mikrofon: ${mic.active ? mic.mode : 'zu'} · Sprachausgabe: ${Spk.supported ? 'ja' : 'NEIN'}`, `Standort: ${Geo.last ? '±' + Math.round(Geo.last.acc) + ' m' : 'noch nicht abgefragt'} · Kompass: ${Geo.compassOn ? 'an' : 'aus'}`, `Erste Antwort nach: ${G.lat ? (G.lat / 1000).toFixed(1) + ' s' : '–'} · Online: ${navigator.onLine ? 'ja' : 'nein'}`].join('\n');
 }
 function openSettings() {
   sheet(`<div class="sh-h"><h2>Einstellungen</h2><button class="x" data-sa="close" aria-label="Schließen">✕</button></div>
   <label class="f">Gemini-Schlüssel <small>${G.key ? 'gespeichert (nur auf diesem Gerät)' : 'noch keiner hinterlegt'}</small><input id="f-key" class="secret" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${G.key ? '•••••••• (leer lassen = behalten)' : 'AIza… hier einfügen'}"></label>
-  <label class="f">Modell <small>Standard: gemini-2.5-flash-lite</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}"></label>
+  <label class="f">Modell <small>Wird automatisch erkannt (leer lassen = auto)</small><input id="f-model" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(G.model)}" placeholder="auto"></label>
   <div class="r2"><button class="b pri" data-sa="savekey">Prüfen &amp; speichern</button>${G.key ? '<button class="b" data-sa="delkey">Schlüssel entfernen</button>' : ''}</div>
   <p class="fine" id="f-msg">Den kostenlosen Schlüssel bekommst du auf aistudio.google.com/apikey.</p>
   <label class="f">Antwortsprache<select id="f-reply">${opts(S.reply)}</select></label>
@@ -950,12 +950,21 @@ function openSettings() {
   <h3>Daten</h3><div class="r2"><button class="b" data-sa="export">Exportieren</button><button class="b" data-sa="clearhist">Verlauf löschen</button><button class="b dn" data-sa="clearall">Alles löschen</button></div>`);
 }
 async function checkKey(k, model) {
-  const old = { k: G.key, m: G.model }; G.key = k; if (model) G.model = model; G.ok = null; G.think = false;
-  try { await gcall({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort OK.' }] }], generationConfig: { maxOutputTokens: 200 } }); store.set('iris2.key', G.key); store.set('iris2.model', G.model); return true; }
-  catch (e) { G.key = old.k; G.model = old.m; G.ok = old.k ? G.ok : null; throw e; }
+  const old = { k: G.key, m: G.model }; G.key = k; G.ok = null; G.think = false;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(k));
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new GErr('key', 'Key-Check fehlgeschlagen (' + r.status + '): ' + ((j.error && j.error.message) || r.statusText)); }
+    const data = await r.json();
+    const list = (data.models || []).filter(x => (x.supportedGenerationMethods || []).includes('generateContent')).map(x => x.name.replace(/^models\//, ''));
+    const pick = list.find(n => model && n === model) || list.find(n => /gemini-.*flash/i.test(n) && !/image|tts|audio|live|thinking/i.test(n)) || list.find(n => /gemini-/i.test(n)) || list[0];
+    if (!pick) throw new GErr('model', 'Google hat für diesen Key keine nutzbaren Modelle geliefert.');
+    G.model = pick;
+    await gcall({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit dem Wort OK.' }] }], generationConfig: { maxOutputTokens: 200 } });
+    store.set('iris2.key', G.key); store.set('iris2.model', G.model); return true;
+  } catch (e) { G.key = old.k; G.model = old.m; G.ok = old.k ? G.ok : null; throw e; }
 }
 async function saveKeyFlow() {
-  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim() || 'gemini-2.5-flash-lite', msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
+  const key = ($('#f-key').value || '').trim().replace(/\s+/g, ''), model = ($('#f-model').value || '').trim(), msg = $('#f-msg'), btn = document.querySelector('[data-sa=savekey]');
   const use = key || G.key; if (!use) { msg.textContent = 'Bitte zuerst den Schlüssel einfügen.'; return; }
   btn.disabled = true; msg.textContent = 'Verbindung zu Gemini wird geprüft …';
   try { await checkKey(use, model); msg.textContent = `Verbunden ✓ (${G.model}).`; toast('Gemini verbunden ✓', 2500); $('#f-diag').textContent = diag(); setTimeout(() => { if (!started) return; closeSheet(); stat(); }, 900); }
@@ -1018,7 +1027,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 addEventListener('online', () => { stat(); toast('Wieder online.', 1800); }); addEventListener('offline', () => { stat(); toast('Kein Internet. Die KI braucht eine Verbindung.', 4000); });
 (function init() {
-  if (G.key) { $('#keybox').hidden = true; $('#keyok').hidden = false; $('#keyok b').textContent = G.model; }
+  if (G.key) { $('#keybox').hidden = true; $('#keyok').hidden = false; $('#keyok b').textContent = G.model || 'auto'; }
   $('#rekey').onclick = () => { $('#keybox').hidden = false; $('#keyok').hidden = true; $('#key').focus(); };
   if (!window.isSecureContext && location.hostname !== 'localhost') startErr('Diese Seite läuft ohne https. Kamera und Mikrofon funktionieren so nicht.');
   try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch (_) {}
